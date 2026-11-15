@@ -1,50 +1,25 @@
 # -*- coding: utf-8 -*-
-from transformers import AutoTokenizer, AutoModelForSeq2SeqLM
-import torch
+"""Avalia o modelo T5 treinado com BLEU/ROUGE/METEOR contra data/dataset_teste.jsonl.
+
+Uso (a partir da raiz do projeto):
+    python scripts/testar_modelo.py
+"""
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
 import evaluate
 import json
 
-# Configurações
-MODEL_PATH = "./t5-apoio-emocional"
-MAX_INPUT_LENGTH = 512
+from src.treino import gerar_apoio as gerar_apoio_emocional
 
 print("Iniciando avaliação do modelo...")
-
-# Carregar tokenizer e modelo
-tokenizer = AutoTokenizer.from_pretrained(MODEL_PATH, legacy=False)
-modelo = AutoModelForSeq2SeqLM.from_pretrained(MODEL_PATH).eval()
-
-device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-modelo.to(device)
-
-# Função de geração
-def gerar_apoio_emocional(texto, sintoma="Desconhecido", sujeito="EU", max_length=128):
-    input_text = f"Sintoma: {sintoma}. Sujeito: {sujeito}. Texto: {texto}"
-    inputs = tokenizer(
-        input_text, 
-        return_tensors="pt", 
-        truncation=True, 
-        padding=True, 
-        max_length=MAX_INPUT_LENGTH
-    ).to(device)
-
-    with torch.no_grad():
-        outputs = modelo.generate(
-            **inputs,
-            max_length=max_length,
-            num_beams=4,
-            early_stopping=True,
-            temperature=0.7,
-            pad_token_id=tokenizer.pad_token_id,
-            eos_token_id=tokenizer.eos_token_id,
-        )
-
-    return tokenizer.decode(outputs[0], skip_special_tokens=True)
 
 # =========================================================
 # Carregar dataset de teste (exemplo: jsonl)
 # =========================================================
-DATASET_TESTE = "dataset_teste.jsonl"
+DATASET_TESTE = "data/dataset_teste.jsonl"
 
 referencias = []
 predicoes = []

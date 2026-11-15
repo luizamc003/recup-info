@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 import json
+import torch
 from datasets import Dataset
 from transformers import (
     AutoTokenizer,
@@ -17,7 +18,7 @@ OUTPUT_DIR = "./t5-apoio-emocional"
 NUM_EPOCHS = 3
 BATCH_SIZE = 2
 LEARNING_RATE = 5e-5
-DATA_PATH = "dataset_treino.jsonl"
+DATA_PATH = "data/dataset_treino.jsonl"
 
 
 def carregar_dataset(path):
@@ -63,7 +64,7 @@ def treinar_modelo():
         remove_columns=hf_dataset.column_names
     )
 
-    split_dataset = tokenized_dataset.train_test_split(test_size=0.1)
+    split_dataset = tokenized_dataset.train_test_split(test_size=0.1, seed=42)
     train_dataset = split_dataset["train"]
     eval_dataset = split_dataset["test"]
 
@@ -100,21 +101,35 @@ def treinar_modelo():
     trainer.save_model(OUTPUT_DIR)
     print(f"Modelo salvo em {OUTPUT_DIR}")
 
+_device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+_tokenizer_inferencia = None
+_modelo_inferencia = None
+
+
+def _carregar_modelo_inferencia():
+    global _tokenizer_inferencia, _modelo_inferencia
+    if _modelo_inferencia is None:
+        _tokenizer_inferencia = AutoTokenizer.from_pretrained(OUTPUT_DIR)
+        _modelo_inferencia = AutoModelForSeq2SeqLM.from_pretrained(OUTPUT_DIR).eval().to(_device)
+    return _tokenizer_inferencia, _modelo_inferencia
+
+
 def gerar_apoio(texto, sintoma="Desconhecido", sujeito="EU", max_length=128):
-    tokenizer = AutoTokenizer.from_pretrained(OUTPUT_DIR)
-    modelo_treinado = AutoModelForSeq2SeqLM.from_pretrained(OUTPUT_DIR)
-    modelo_treinado.eval()
-    
+    tokenizer, modelo_treinado = _carregar_modelo_inferencia()
+
     input_text = f"sintoma: {sintoma}. sujeito: {sujeito}. texto: {texto}"
-    inputs = tokenizer(input_text, return_tensors="pt", truncation=True, padding=True, max_length=MAX_INPUT_LENGTH)
-    
-    outputs = modelo_treinado.generate(
-        **inputs, 
-        max_length=max_length,
-        num_beams=5,
-        early_stopping=True
-    )
-    
+    inputs = tokenizer(
+        input_text, return_tensors="pt", truncation=True, padding=True, max_length=MAX_INPUT_LENGTH
+    ).to(_device)
+
+    with torch.no_grad():
+        outputs = modelo_treinado.generate(
+            **inputs,
+            max_length=max_length,
+            num_beams=5,
+            early_stopping=True
+        )
+
     return tokenizer.decode(outputs[0], skip_special_tokens=True)
 
 
